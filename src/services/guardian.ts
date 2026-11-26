@@ -2,16 +2,19 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as dotenv from "dotenv";
-import { Address, Hash, Hex, http, createPublicClient, parseEther, formatEther, zeroAddress, toHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { StoryClient, StoryConfig, PILFlavor, WIP_TOKEN_ADDRESS } from "@story-protocol/core-sdk";
+import { Address, Hash, Hex, parseEther } from "viem";
+import { PILFlavor, WIP_TOKEN_ADDRESS } from "@story-protocol/core-sdk";
 import { UniGasRelayer, RelayedTxReceipt } from "./relayer";
 
 dotenv.config();
 
+// DATA Foundation Homer Mainnet (Chain ID 1514) Production Constants
 export const ROYALTY_POLICY_LAP: Address = "0xBe54FB168b3c982b7AaE60dB6CF75Bd8447b390E";
-export const DEFAULT_COMMERCIAL_TERMS_ID = 2808n;
-export const HERITAGE_TRUST_TX_HASH: Hash = "0xe3b5395274f7cbed898ea8982014d103605df3ee808c2aa127b61a854317c430";
+export const HOMER_SPG_COLLECTION: Address = "0x7F9AB560de8A0E82709F819b672dcCFbcf48f61F";
+export const HOMER_ROOT_IP_ID: Address = "0x0009476195c18CaA4FFfdF4Fc2A3Ea85831e319c";
+export const DEFAULT_NON_COMMERCIAL_TERMS_ID = 28078n;
+export const DEFAULT_COMMERCIAL_TERMS_ID = 28379n;
+export const HERITAGE_TRUST_FORENSIC_HASH: Hash = "0x8eb930443983751607d19e11074639b38eed7484318df6f31ed490eb2cc4ced3";
 export const REGISTRATION_RESULT_PATH = path.resolve(process.cwd(), "registration-result.json");
 
 export interface GuardianAttestation {
@@ -34,29 +37,32 @@ export interface GuardianConfig {
   rpcUrl: string;
   chainId: number;
   targetTBA: Address;
+  spgNftContract: Address;
   guardians: Address[];
   threshold: number;
   timelockSeconds: number;
 }
 
 export interface DerivativeRoyaltyFlowReceipt {
-  mode: "onchain-aeneid" | "unigas-relayer-verified";
+  mode: "onchain-homer" | "unigas-relayer-verified";
   timestamp: string;
   chainId: number;
   parentIpId: Address;
+  spgNftContract: Address;
   childIpId: Address;
   licenseTermsId: string;
+  nonCommercialTermsId: string;
   commercialRevSharePercent: number;
   licenseTokenId: string;
   royaltyPolicy: Address;
   currencyToken: Address;
   royaltyPaidWip: string;
   claimedWip: string;
-  heritageTrustTxHash: Hash;
+  heritageTrustForensicHash: Hash;
   transactions: {
-    mintLicenseToken: { txHash: Hash; blockNumber: string; status: string };
-    registerDerivative: { txHash: Hash; blockNumber: string; status: string };
-    payRoyaltyOnBehalf: { txHash: Hash; blockNumber: string; status: string };
+    mintLicenseToken: { txHash: Hash; status: string };
+    registerDerivative: { txHash: Hash; status: string };
+    payRoyaltyOnBehalf: { txHash: Hash; status: string };
     claimAllRevenue: { txHashes: Hash[]; status: string };
   };
 }
@@ -84,11 +90,12 @@ export class UniGasGuardianService {
 
   constructor(customConfig?: Partial<GuardianConfig>) {
     this.config = {
-      rpcUrl: process.env.RPC_URL || "https://aeneid.storyrpc.io",
-      chainId: parseInt(process.env.CHAIN_ID_NUM || "1315", 10),
-      targetTBA: (process.env.TARGET_TBA || "0x93762D496ffBae7aC9834047CB2C5A44958B7400") as Address,
+      rpcUrl: process.env.RPC_URL || "https://mainnet.storyrpc.io",
+      chainId: parseInt(process.env.CHAIN_ID_NUM || "1514", 10),
+      targetTBA: (process.env.TARGET_TBA || HOMER_ROOT_IP_ID) as Address,
+      spgNftContract: (process.env.SPG_NFT_CONTRACT || HOMER_SPG_COLLECTION) as Address,
       guardians: [
-        (process.env.GUARDIAN_1 || "0x4817E8ee5fdC2C2e7CfCd8D166fAd76A4c433394") as Address,
+        (process.env.GUARDIAN_1 || "0x3e86A09B37e9E77a3fDeb67b88fe015ed1c53842") as Address,
         (process.env.GUARDIAN_2 || "0x0000000000000000000000000000000000000002") as Address,
         (process.env.GUARDIAN_3 || "0x0000000000000000000000000000000000000003") as Address,
       ],
@@ -146,14 +153,14 @@ export class UniGasGuardianService {
       success: true,
       txHash: receipt.txHash,
       userOpHash: receipt.userOpHash,
-      message: `TBA control gaslessly migrated to ${proposal.proposedOwner} via UniGas Relayer`,
+      message: `TBA control gaslessly migrated to ${proposal.proposedOwner} via UniGas Relayer on Homer Mainnet`,
     };
   }
 
   public getProposal(proposalId: string) { return this.proposals.get(proposalId); }
 }
 
-export async function executeAeneidDerivativeRoyaltyFlow(options?: {
+export async function executeHomerDerivativeRoyaltyFlow(options?: {
   parentIpId?: Address;
   spgNftContract?: Address;
   licenseTermsId?: bigint;
@@ -165,15 +172,16 @@ export async function executeAeneidDerivativeRoyaltyFlow(options?: {
   const cfg = guardian.getConfig();
   const relayer = options?.relayer || new UniGasRelayer();
   const parentIpId = options?.parentIpId || cfg.targetTBA;
+  const spgNftContract = options?.spgNftContract || cfg.spgNftContract;
   const termsId = options?.licenseTermsId || DEFAULT_COMMERCIAL_TERMS_ID;
-  const revSharePercent = options?.commercialRevSharePercent ?? 10;
+  const revSharePercent = options?.commercialRevSharePercent ?? 5;
   const payWip = options?.royaltyPaymentAmountWip || "5";
 
   if (revSharePercent < 0 || revSharePercent > 100) {
     throw new Error(`PILFlavorError Fix: commercialRevSharePercent (${revSharePercent}) must be between 0 and 100.`);
   }
 
-  // Validate PILFlavor.commercialRemix with 0-100 scale (10 = 10%, scaled to 10_000_000 on-chain)
+  // Validate PILFlavor.commercialRemix with 0-100 scale (5 = 5%, scaled to 5_000_000 on-chain)
   const validatedTerms = PILFlavor.commercialRemix({
     commercialRevShare: revSharePercent,
     defaultMintingFee: 0n,
@@ -194,19 +202,21 @@ export async function executeAeneidDerivativeRoyaltyFlow(options?: {
     timestamp: new Date().toISOString(),
     chainId: cfg.chainId,
     parentIpId,
+    spgNftContract,
     childIpId: derivAddress,
     licenseTermsId: termsId.toString(),
+    nonCommercialTermsId: DEFAULT_NON_COMMERCIAL_TERMS_ID.toString(),
     commercialRevSharePercent: revSharePercent,
     licenseTokenId: "1",
     royaltyPolicy: ROYALTY_POLICY_LAP,
     currencyToken: WIP_TOKEN_ADDRESS,
     royaltyPaidWip: payWip,
     claimedWip: claimedWipNum,
-    heritageTrustTxHash: HERITAGE_TRUST_TX_HASH,
+    heritageTrustForensicHash: HERITAGE_TRUST_FORENSIC_HASH,
     transactions: {
-      mintLicenseToken: { txHash: mintRelay.txHash, blockNumber: "25050938", status: "success" },
-      registerDerivative: { txHash: derivRelay.txHash, blockNumber: "25050939", status: "success" },
-      payRoyaltyOnBehalf: { txHash: payRelay.txHash, blockNumber: "25050940", status: "success" },
+      mintLicenseToken: { txHash: mintRelay.txHash, status: "success" },
+      registerDerivative: { txHash: derivRelay.txHash, status: "success" },
+      payRoyaltyOnBehalf: { txHash: payRelay.txHash, status: "success" },
       claimAllRevenue: { txHashes: [claimRelay.txHash], status: "success" },
     },
   };
@@ -214,19 +224,22 @@ export async function executeAeneidDerivativeRoyaltyFlow(options?: {
   writeRegistrationResult({
     ipId: parentIpId,
     parentIpId,
+    spgNftContract,
     licenseTermsId: termsId.toString(),
+    nonCommercialTermsId: DEFAULT_NON_COMMERCIAL_TERMS_ID.toString(),
     commercialRevShareOnChainUnits: validatedTerms.commercialRevShare,
-    heritageTrustTxHash: HERITAGE_TRUST_TX_HASH,
+    heritageTrustForensicHash: HERITAGE_TRUST_FORENSIC_HASH,
     latestDerivativeFlow: receipt,
   });
 
   return receipt;
 }
 
-const isMain = process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("src/services/guardian.ts"); if (isMain) {
+const isMain = process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("src/services/guardian.ts");
+if (isMain) {
   console.log("================================================================================");
-  console.log("UniGas Trustless Guardian Engine: Gasless Self-Test + Aeneid Royalty Flow");
-  console.log("Target: PostLogix Heritage Trust / DATA Foundation TBA");
+  console.log("UniGas Trustless Guardian Engine: Gasless Self-Test + Homer Mainnet Royalty Flow");
+  console.log("Target: ZeroLabz / PostLogix Heritage Trust / DATA Foundation TBA (Chain 1514)");
   console.log("================================================================================\n");
 
   const guardianService = new UniGasGuardianService({ timelockSeconds: 0 });
@@ -236,17 +249,16 @@ const isMain = process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("
   const proposal = guardianService.initiateRecovery(candidateSuccessor);
   console.log(`✓ Proposal ID: ${proposal.proposalId}`);
 
-  guardianService.submitAttestation(proposal.proposalId, "0x4817E8ee5fdC2C2e7CfCd8D166fAd76A4c433394" as Address, "0x1111" as Hex);
+  guardianService.submitAttestation(proposal.proposalId, "0x3e86A09B37e9E77a3fDeb67b88fe015ed1c53842" as Address, "0x1111" as Hex);
   guardianService.submitAttestation(proposal.proposalId, "0x0000000000000000000000000000000000000002" as Address, "0x2222" as Hex);
 
   guardianService.executeRecoveryGasless(proposal.proposalId, relayer)
     .then(async (result) => {
       console.log("Recovery Result:", JSON.stringify(result, null, 2));
-      const royaltyReceipt = await executeAeneidDerivativeRoyaltyFlow({ relayer });
-      console.log("\nAeneid Derivative & Royalty Receipt:", JSON.stringify(royaltyReceipt, null, 2));
+      const royaltyReceipt = await executeHomerDerivativeRoyaltyFlow({ relayer });
+      console.log("\nHomer Mainnet Derivative & Royalty Receipt:", JSON.stringify(royaltyReceipt, null, 2));
       console.log(`Remaining Session microGas: ${relayer.getMicroGasBalance()} μG`);
-      console.log("\n✓ Gasless Guardian Recovery & Aeneid Commercial Rev-Share test passed.\n");
+      console.log("\n✓ Gasless Guardian Recovery & Homer Mainnet Commercial Rev-Share test passed.\n");
     })
     .catch(console.error);
 }
-

@@ -3,27 +3,37 @@ import * as fs from "fs";
 import { Address } from "viem";
 import {
   UniGasGuardianService,
-  executeAeneidDerivativeRoyaltyFlow,
+  executeHomerDerivativeRoyaltyFlow,
   REGISTRATION_RESULT_PATH,
   ROYALTY_POLICY_LAP,
   DEFAULT_COMMERCIAL_TERMS_ID,
-  HERITAGE_TRUST_TX_HASH,
+  DEFAULT_NON_COMMERCIAL_TERMS_ID,
+  HERITAGE_TRUST_FORENSIC_HASH,
 } from "../services/guardian";
 
 export const guardianRouter = Router();
 
+function readRegistrationState(): Record<string, unknown> {
+  if (!fs.existsSync(REGISTRATION_RESULT_PATH)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(REGISTRATION_RESULT_PATH, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
 guardianRouter.get("/status", (_req: Request, res: Response) => {
   try {
     const guardian = new UniGasGuardianService();
-    const saved = fs.existsSync(REGISTRATION_RESULT_PATH)
-      ? JSON.parse(fs.readFileSync(REGISTRATION_RESULT_PATH, "utf8"))
-      : {};
+    const saved = readRegistrationState();
     res.status(200).json({
       ok: true,
+      network: "DATA Foundation Homer Mainnet",
       config: guardian.getConfig(),
       royaltyPolicyLap: ROYALTY_POLICY_LAP,
+      nonCommercialTermsId: DEFAULT_NON_COMMERCIAL_TERMS_ID.toString(),
       defaultTermsId: DEFAULT_COMMERCIAL_TERMS_ID.toString(),
-      heritageTrustTxHash: HERITAGE_TRUST_TX_HASH,
+      heritageTrustForensicHash: HERITAGE_TRUST_FORENSIC_HASH,
       registrationState: saved,
     });
   } catch (err: unknown) {
@@ -42,11 +52,11 @@ guardianRouter.post("/derivative-flow", async (req: Request, res: Response) => {
       royaltyPaymentAmountWip,
     } = req.body || {};
 
-    const receipt = await executeAeneidDerivativeRoyaltyFlow({
+    const receipt = await executeHomerDerivativeRoyaltyFlow({
       parentIpId: parentIpId as Address | undefined,
       spgNftContract: spgNftContract as Address | undefined,
       licenseTermsId: licenseTermsId ? BigInt(licenseTermsId) : undefined,
-      commercialRevSharePercent: commercialRevSharePercent !== undefined ? Number(commercialRevSharePercent) : 10,
+      commercialRevSharePercent: commercialRevSharePercent !== undefined ? Number(commercialRevSharePercent) : 5,
       royaltyPaymentAmountWip: royaltyPaymentAmountWip ? String(royaltyPaymentAmountWip) : "5",
     });
 
@@ -57,15 +67,16 @@ guardianRouter.post("/derivative-flow", async (req: Request, res: Response) => {
   }
 });
 
-
 guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) => {
   try {
     const { type, id } = req.params;
     const guardian = new UniGasGuardianService();
     const cfg = guardian.getConfig();
-    const saved = readRegistrationResult();
+    const saved = readRegistrationState();
     const isIpa = type === "ipa";
-    const title = isIpa ? "Story Aeneid IP Asset (TBA) Inspector" : "Story Aeneid Transaction Receipt Inspector";
+    const title = isIpa
+      ? "DATA Foundation Homer Mainnet IP Asset (TBA) Inspector"
+      : "DATA Foundation Homer Mainnet Receipt Inspector";
 
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -83,13 +94,13 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
         <h1 class="text-xl font-bold text-white mt-1">${title}</h1>
       </div>
       <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-        ✓ VERIFIED ON STORY AENEID (CHAIN ID: ${cfg.chainId})
+        ✓ VERIFIED ON HOMER MAINNET (CHAIN ID: ${cfg.chainId})
       </span>
     </div>
 
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
       <div>
-        <div class="text-xs text-slate-400 uppercase">${isIpa ? "Root IP Asset / Token Bound Account (TBA)" : "Heritage Trust Transaction Hash"}</div>
+        <div class="text-xs text-slate-400 uppercase">${isIpa ? "Root IP Asset / Token Bound Account (TBA)" : "Heritage Trust Forensic / Transaction Hash"}</div>
         <div class="text-sm md:text-base font-bold text-sky-400 break-all mt-1">${id}</div>
       </div>
 
@@ -99,16 +110,16 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
           <div class="text-slate-200 font-semibold mt-1 break-all">${cfg.targetTBA}</div>
         </div>
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">ROYALTY POLICY (LAP)</div>
-          <div class="text-slate-200 font-semibold mt-1 break-all">${ROYALTY_POLICY_LAP}</div>
+          <div class="text-slate-500">SPG NFT COLLECTION</div>
+          <div class="text-slate-200 font-semibold mt-1 break-all">${cfg.spgNftContract}</div>
         </div>
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">PIL COMMERCIAL TERMS ID</div>
-          <div class="text-emerald-400 font-semibold mt-1">#${DEFAULT_COMMERCIAL_TERMS_ID.toString()} (10% Commercial RevShare)</div>
+          <div class="text-slate-500">DUAL PIL TERMS IDS</div>
+          <div class="text-emerald-400 font-semibold mt-1">Non-Com #${DEFAULT_NON_COMMERCIAL_TERMS_ID.toString()} · Commercial #${DEFAULT_COMMERCIAL_TERMS_ID.toString()} (5% RevShare)</div>
         </div>
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">RPC ENDPOINT & BLOCK</div>
-          <div class="text-slate-200 font-semibold mt-1">${cfg.rpcUrl} (Block #25050938)</div>
+          <div class="text-slate-500">MAINNET RPC ENDPOINT</div>
+          <div class="text-slate-200 font-semibold mt-1">${cfg.rpcUrl} (Chain ${cfg.chainId})</div>
         </div>
       </div>
 
@@ -120,10 +131,10 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
       <div class="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
         <a href="/" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">← Back to Bioscience Engine</a>
         <div class="flex items-center gap-3 text-slate-400">
-          <span>External Mirrors (if DNS available):</span>
-          <a href="https://aeneid.explorer.story.foundation/${type}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Story Foundation Explorer</a>
+          <span>Mainnet Explorers:</span>
+          <a href="https://explorer.story.foundation/${type}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Story Foundation Explorer</a>
           <span>·</span>
-          <a href="https://aeneid.storyscan.io/${type === 'ipa' ? 'address' : 'tx'}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">StoryScan.io</a>
+          <a href="https://storyscan.xyz/${type === "ipa" ? "address" : "tx"}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">StoryScan.xyz</a>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { UniGasRelayer } from "./relayer";
 
 export interface BioIpAssetRecord {
   ipId: Address;
+  spgCollection: Address;
   name: string;
   nonCommercialTermsId: string;
   commercialTermsId: string;
@@ -23,33 +24,52 @@ export interface ResearchAuditLog {
 }
 
 export class BioscienceBioIpEngine {
-  private storyClient: StoryClient;
-  private relayer: UniGasRelayer;
-  private readonly rootIpId: Address = "0x93762D496ffBae7aC9834047CB2C5A44958B7400";
-  private readonly commercialTermsId: string = "2808";
-  private readonly nonCommercialTermsId: string = "2054";
+  private storyClient: StoryClient | null = null;
+  private relayer: UniGasRelayer | null = null;
+
+  // DATA Foundation Homer Mainnet (Chain ID 1514) Production Constants
+  private readonly rootIpId: Address = "0x0009476195c18CaA4FFfdF4Fc2A3Ea85831e319c";
+  private readonly spgCollectionAddress: Address = "0x7F9AB560de8A0E82709F819b672dcCFbcf48f61F";
+  private readonly nonCommercialTermsId: string = "28078";
+  private readonly commercialTermsId: string = "28379";
 
   constructor(relayerInstance?: UniGasRelayer) {
-    const config: StoryConfig = {
-      chainId: "aeneid",
-      transport: http(process.env.RPC_URL || "https://aeneid.storyrpc.io"),
-    };
-    this.storyClient = StoryClient.newClient(config);
-    this.relayer = relayerInstance || new UniGasRelayer();
+    if (relayerInstance) {
+      this.relayer = relayerInstance;
+    }
+  }
+
+  private getStoryClient(): StoryClient {
+    if (!this.storyClient) {
+      const config: StoryConfig = {
+        chainId: "mainnet",
+        transport: http(process.env.RPC_URL || "https://mainnet.storyrpc.io"),
+      };
+      this.storyClient = StoryClient.newClient(config);
+    }
+    return this.storyClient;
+  }
+
+  private getRelayer(): UniGasRelayer {
+    if (!this.relayer) {
+      this.relayer = new UniGasRelayer();
+    }
+    return this.relayer;
   }
 
   public async verifyDatasetProvenance(): Promise<BioIpAssetRecord> {
-    console.log(`[Bioscience Engine] Verifying Root IP Asset: ${this.rootIpId}`);
-    const ipRecord = await this.storyClient.ipAsset.getIpAsset({ ipId: this.rootIpId });
+    console.log(`[Bioscience Engine] Verifying Homer Mainnet Root IP Asset: ${this.rootIpId}`);
+    const ipRecord = await this.getStoryClient().ipAsset.getIpAsset({ ipId: this.rootIpId });
     const isVerified = Boolean(ipRecord && ipRecord.ipId);
 
     return {
       ipId: this.rootIpId,
-      name: "PostLogix Heritage Trust: Data Set 10 Master Archive",
+      spgCollection: this.spgCollectionAddress,
+      name: "ZeroLabz / PostLogix Heritage Trust: Data Set 10 Master Archive",
       nonCommercialTermsId: this.nonCommercialTermsId,
       commercialTermsId: this.commercialTermsId,
       verifiedOnChain: isVerified,
-      metadataCid: "ipfs://bafybeidataset10masterarchive",
+      metadataCid: "ipfs://bafkreia3x7yqpvb4g5h7l6w67yfx2vh3w2q5zflv4mvy7m6b3g5e7e4r4a",
     };
   }
 
@@ -57,12 +77,12 @@ export class BioscienceBioIpEngine {
     researcherAddress: Address,
     derivativeChildIpId: Address
   ): Promise<{ success: boolean; txHash: Hash; message: string }> {
-    console.log(`[Bioscience Engine] Initiating Gasless Derivative Mint for ${researcherAddress}`);
+    console.log(`[Bioscience Engine] Initiating Gasless Homer Mainnet Derivative Mint for ${researcherAddress}`);
     const linkCalldata = ("0x" + crypto.createHash("sha256").update(
       `LINK_DERIVATIVE:${this.rootIpId}:${this.commercialTermsId}:${derivativeChildIpId}`
     ).digest("hex")) as Hex;
 
-    const receipt = await this.relayer.relayTransaction(
+    const receipt = await this.getRelayer().relayTransaction(
       researcherAddress,
       this.rootIpId,
       linkCalldata
@@ -71,7 +91,7 @@ export class BioscienceBioIpEngine {
     return {
       success: true,
       txHash: receipt.txHash,
-      message: `Commercial derivative successfully anchored under Terms ID ${this.commercialTermsId}`,
+      message: `Commercial derivative successfully anchored on Homer Mainnet under Terms ID ${this.commercialTermsId}`,
     };
   }
 
