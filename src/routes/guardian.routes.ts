@@ -132,9 +132,9 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
         <a href="/" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">← Back to Bioscience Engine</a>
         <div class="flex items-center gap-3 text-slate-400">
           <span>Mainnet Explorers:</span>
-          <a href="https://explorer.story.foundation/${type}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Story Foundation Explorer</a>
+          <a href="https://datanetscan.io/address/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Story Foundation Explorer</a>
           <span>·</span>
-          <a href="https://storyscan.xyz/${type === "ipa" ? "address" : "tx"}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">StoryScan.xyz</a>
+          <a href="https://datanetscan.io/${type === "ipa" ? "address" : "tx"}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">StoryScan.xyz</a>
         </div>
       </div>
     </div>

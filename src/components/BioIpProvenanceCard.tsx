@@ -83,7 +83,7 @@ export const BioIpProvenanceCard: React.FC = () => {
           </div>
           <div className="pt-1 flex items-center gap-3">
             <a
-              href={`https://explorer.story.foundation/ipa/${HOMER_ROOT_IP}`}
+              href={`https://datanetscan.io/address/${HOMER_ROOT_IP}`}
               target="_blank"
               rel="noreferrer"
               className="text-[11px] text-sky-700 hover:text-sky-900 font-semibold flex items-center gap-1 underline"
@@ -93,7 +93,7 @@ export const BioIpProvenanceCard: React.FC = () => {
             </a>
             <span className="text-slate-300">·</span>
             <a
-              href={`https://storyscan.xyz/address/${HOMER_SPG_COLLECTION}`}
+              href={`https://datanetscan.io/address/${HOMER_SPG_COLLECTION}`}
               target="_blank"
               rel="noreferrer"
               className="text-[11px] text-sky-700 hover:text-sky-900 font-semibold flex items-center gap-1 underline"
