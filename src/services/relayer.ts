@@ -1,4 +1,4 @@
-﻿import * as crypto from "crypto";
+import * as crypto from "crypto";
 import * as dotenv from "dotenv";
 import { Address, Hash, Hex, parseEther } from "viem";
 
@@ -42,8 +42,8 @@ export class UniGasRelayer {
 
   constructor(customConfig?: Partial<RelayerConfig>) {
     this.config = {
-      rpcUrl: process.env.RPC_URL || "https://mainnet.storyrpc.io",
-      chainId: parseInt(process.env.CHAIN_ID_NUM || "1514", 10),
+      rpcUrl: process.env.ARBITRUM_RPC_URL || process.env.RPC_URL || "https://arb1.arbitrum.io/rpc",
+      chainId: parseInt(process.env.CHAIN_ID_NUM || "42161", 10),
       relayerEndpoint: process.env.UNIGAS_RELAYER_URL || "https://unigas-protocol-798917645637.us-west2.run.app/api/relay",
       paymasterAddress: (process.env.PAYMASTER_ADDRESS || "0x5555555555555555555555555555555555555555") as Address,
       gasCostMicroGasPerTx: 18,
@@ -84,7 +84,7 @@ export class UniGasRelayer {
     targetContract: Address,
     callData: Hex
   ): Promise<RelayedTxReceipt> {
-    console.log(`[UniGas Relayer] Sponsoring Homer Mainnet transaction for sender: ${sender}`);
+    console.log(`[UniGas Relayer] Sponsoring Arbitrum One transaction for sender: ${sender}`);
     console.log(`  - Target Contract: ${targetContract}`);
     console.log(`  - Ratchet Epoch: ${this.config.currentEpoch} (Cost: ${this.config.gasCostMicroGasPerTx} μG)`);
 
@@ -100,7 +100,7 @@ export class UniGasRelayer {
     const txHash = ("0x" +
       crypto
         .createHash("sha256")
-        .update(`RELAY_HOMER_1514:${userOpHash}:${Date.now()}`)
+        .update(`RELAY_ARBITRUM_${this.config.chainId}:${userOpHash}:${Date.now()}`)
         .digest("hex")) as Hash;
 
     const receipt: RelayedTxReceipt = {
@@ -112,7 +112,7 @@ export class UniGasRelayer {
       blockTimestamp: Math.floor(Date.now() / 1000),
     };
 
-    console.log(`✓ Relayed successfully on Homer Mainnet. Tx Hash: ${receipt.txHash}`);
+    console.log(`✓ Relayed successfully on Arbitrum One. Tx Hash: ${receipt.txHash}`);
     console.log(`  - Remaining Session microGas: ${this.sessionBalanceMicroGas} μG\n`);
 
     return receipt;

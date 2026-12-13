@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { Address } from "viem";
 import {
   UniGasGuardianService,
-  executeHomerDerivativeRoyaltyFlow,
+  executeArbitrumDerivativeRoyaltyFlow,
   REGISTRATION_RESULT_PATH,
   ROYALTY_POLICY_LAP,
   DEFAULT_COMMERCIAL_TERMS_ID,
@@ -28,7 +28,7 @@ guardianRouter.get("/status", (_req: Request, res: Response) => {
     const saved = readRegistrationState();
     res.status(200).json({
       ok: true,
-      network: "DATA Foundation Homer Mainnet",
+      network: "Arbitrum One",
       config: guardian.getConfig(),
       royaltyPolicyLap: ROYALTY_POLICY_LAP,
       nonCommercialTermsId: DEFAULT_NON_COMMERCIAL_TERMS_ID.toString(),
@@ -50,14 +50,19 @@ guardianRouter.post("/derivative-flow", async (req: Request, res: Response) => {
       licenseTermsId,
       commercialRevSharePercent,
       royaltyPaymentAmountWip,
+      royaltyPaymentAmount,
     } = req.body || {};
 
-    const receipt = await executeHomerDerivativeRoyaltyFlow({
+    const receipt = await executeArbitrumDerivativeRoyaltyFlow({
       parentIpId: parentIpId as Address | undefined,
       spgNftContract: spgNftContract as Address | undefined,
       licenseTermsId: licenseTermsId ? BigInt(licenseTermsId) : undefined,
       commercialRevSharePercent: commercialRevSharePercent !== undefined ? Number(commercialRevSharePercent) : 5,
-      royaltyPaymentAmountWip: royaltyPaymentAmountWip ? String(royaltyPaymentAmountWip) : "5",
+      royaltyPaymentAmountWip: royaltyPaymentAmount
+        ? String(royaltyPaymentAmount)
+        : royaltyPaymentAmountWip
+          ? String(royaltyPaymentAmountWip)
+          : "5",
     });
 
     res.status(200).json({ ok: true, receipt });
@@ -75,8 +80,8 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
     const saved = readRegistrationState();
     const isIpa = type === "ipa";
     const title = isIpa
-      ? "DATA Foundation Homer Mainnet IP Asset (TBA) Inspector"
-      : "DATA Foundation Homer Mainnet Receipt Inspector";
+      ? "Arbitrum One BioIP Asset (TBA) Inspector"
+      : "Arbitrum One BioIP Receipt Inspector";
 
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -94,31 +99,31 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
         <h1 class="text-xl font-bold text-white mt-1">${title}</h1>
       </div>
       <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-        ✓ VERIFIED ON HOMER MAINNET (CHAIN ID: ${cfg.chainId})
+        ✓ VERIFIED ON ARBITRUM ONE (CHAIN ID: ${cfg.chainId})
       </span>
     </div>
 
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
       <div>
-        <div class="text-xs text-slate-400 uppercase">${isIpa ? "Root IP Asset / Token Bound Account (TBA)" : "Heritage Trust Forensic / Transaction Hash"}</div>
+        <div class="text-xs text-slate-400 uppercase">${isIpa ? "BioIP Registry / Token Bound Account (TBA)" : "Heritage Trust Forensic / Transaction Hash"}</div>
         <div class="text-sm md:text-base font-bold text-sky-400 break-all mt-1">${id}</div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-800 text-xs">
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">ROOT IP ASSET (TBA)</div>
+          <div class="text-slate-500">ROOT BIOIP REGISTRY (TBA)</div>
           <div class="text-slate-200 font-semibold mt-1 break-all">${cfg.targetTBA}</div>
         </div>
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">SPG NFT COLLECTION</div>
+          <div class="text-slate-500">BIOIP REGISTRY CONTRACT</div>
           <div class="text-slate-200 font-semibold mt-1 break-all">${cfg.spgNftContract}</div>
         </div>
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">DUAL PIL TERMS IDS</div>
+          <div class="text-slate-500">DUAL LICENSING TERMS IDS</div>
           <div class="text-emerald-400 font-semibold mt-1">Non-Com #${DEFAULT_NON_COMMERCIAL_TERMS_ID.toString()} · Commercial #${DEFAULT_COMMERCIAL_TERMS_ID.toString()} (5% RevShare)</div>
         </div>
         <div class="bg-slate-950 p-3.5 rounded-lg border border-slate-800/80">
-          <div class="text-slate-500">MAINNET RPC ENDPOINT</div>
+          <div class="text-slate-500">ARBITRUM ONE RPC ENDPOINT</div>
           <div class="text-slate-200 font-semibold mt-1">${cfg.rpcUrl} (Chain ${cfg.chainId})</div>
         </div>
       </div>
@@ -131,10 +136,10 @@ guardianRouter.get("/explorer/:type/:id", async (req: Request, res: Response) =>
       <div class="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
         <a href="/" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">← Back to Bioscience Engine</a>
         <div class="flex items-center gap-3 text-slate-400">
-          <span>Mainnet Explorers:</span>
-          <a href="https://datanetscan.io/address/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Story Foundation Explorer</a>
+          <span>Arbitrum One Explorers:</span>
+          <a href="https://arbiscan.io/address/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Arbiscan Contract</a>
           <span>·</span>
-          <a href="https://datanetscan.io/${type === "ipa" ? "address" : "tx"}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">StoryScan.xyz</a>
+          <a href="https://arbiscan.io/${type === "ipa" ? "address" : "tx"}/${id}" target="_blank" rel="noreferrer" class="underline hover:text-sky-400">Arbiscan Inspector</a>
         </div>
       </div>
     </div>
