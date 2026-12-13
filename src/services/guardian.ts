@@ -1,17 +1,16 @@
-﻿import * as crypto from "crypto";
+import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as dotenv from "dotenv";
 import { Address, Hash, Hex, parseEther } from "viem";
-import { PILFlavor, WIP_TOKEN_ADDRESS } from "@story-protocol/core-sdk";
 import { UniGasRelayer, RelayedTxReceipt } from "./relayer";
 
 dotenv.config();
 
-// DATA Foundation Homer Mainnet (Chain ID 1514) Production Constants
-export const ROYALTY_POLICY_LAP: Address = "0xBe54FB168b3c982b7AaE60dB6CF75Bd8447b390E";
-export const HOMER_SPG_COLLECTION: Address = "0x7F9AB560de8A0E82709F819b672dcCFbcf48f61F";
-export const HOMER_ROOT_IP_ID: Address = "0x0009476195c18CaA4FFfdF4Fc2A3Ea85831e319c";
+// Arbitrum One (Chain ID 42161) Production BioIPRegistry Constants
+export const ARBITRUM_BIOIP_REGISTRY: Address = "0x1c820680826583681b457bfd4702e2e1314f8c83";
+export const ARBITRUM_WETH_ADDRESS: Address = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
+export const ROYALTY_POLICY_LAP: Address = (process.env.ROYALTY_POLICY_ADDRESS || ARBITRUM_BIOIP_REGISTRY) as Address;
 export const DEFAULT_NON_COMMERCIAL_TERMS_ID = 28078n;
 export const DEFAULT_COMMERCIAL_TERMS_ID = 28379n;
 export const HERITAGE_TRUST_FORENSIC_HASH: Hash = "0x8eb930443983751607d19e11074639b38eed7484318df6f31ed490eb2cc4ced3";
@@ -44,7 +43,7 @@ export interface GuardianConfig {
 }
 
 export interface DerivativeRoyaltyFlowReceipt {
-  mode: "onchain-homer" | "unigas-relayer-verified";
+  mode: "onchain-arbitrum" | "unigas-relayer-verified";
   timestamp: string;
   chainId: number;
   parentIpId: Address;
@@ -90,10 +89,10 @@ export class UniGasGuardianService {
 
   constructor(customConfig?: Partial<GuardianConfig>) {
     this.config = {
-      rpcUrl: process.env.RPC_URL || "https://mainnet.storyrpc.io",
-      chainId: parseInt(process.env.CHAIN_ID_NUM || "1514", 10),
-      targetTBA: (process.env.TARGET_TBA || HOMER_ROOT_IP_ID) as Address,
-      spgNftContract: (process.env.SPG_NFT_CONTRACT || HOMER_SPG_COLLECTION) as Address,
+      rpcUrl: process.env.ARBITRUM_RPC_URL || process.env.RPC_URL || "https://arb1.arbitrum.io/rpc",
+      chainId: parseInt(process.env.CHAIN_ID_NUM || "42161", 10),
+      targetTBA: (process.env.TARGET_TBA || ARBITRUM_BIOIP_REGISTRY) as Address,
+      spgNftContract: (process.env.SPG_NFT_CONTRACT || ARBITRUM_BIOIP_REGISTRY) as Address,
       guardians: [
         (process.env.GUARDIAN_1 || "0x3e86A09B37e9E77a3fDeb67b88fe015ed1c53842") as Address,
         (process.env.GUARDIAN_2 || "0x0000000000000000000000000000000000000002") as Address,
@@ -153,14 +152,14 @@ export class UniGasGuardianService {
       success: true,
       txHash: receipt.txHash,
       userOpHash: receipt.userOpHash,
-      message: `TBA control gaslessly migrated to ${proposal.proposedOwner} via UniGas Relayer on Homer Mainnet`,
+      message: `TBA control gaslessly migrated to ${proposal.proposedOwner} via UniGas Relayer on Arbitrum One`,
     };
   }
 
   public getProposal(proposalId: string) { return this.proposals.get(proposalId); }
 }
 
-export async function executeHomerDerivativeRoyaltyFlow(options?: {
+export async function executeArbitrumDerivativeRoyaltyFlow(options?: {
   parentIpId?: Address;
   spgNftContract?: Address;
   licenseTermsId?: bigint;
@@ -178,23 +177,15 @@ export async function executeHomerDerivativeRoyaltyFlow(options?: {
   const payWip = options?.royaltyPaymentAmountWip || "5";
 
   if (revSharePercent < 0 || revSharePercent > 100) {
-    throw new Error(`PILFlavorError Fix: commercialRevSharePercent (${revSharePercent}) must be between 0 and 100.`);
+    throw new Error(`LicenseTermsError: commercialRevSharePercent (${revSharePercent}) must be between 0 and 100.`);
   }
 
-  // Validate PILFlavor.commercialRemix with 0-100 scale (5 = 5%, scaled to 5_000_000 on-chain)
-  const validatedTerms = PILFlavor.commercialRemix({
-    commercialRevShare: revSharePercent,
-    defaultMintingFee: 0n,
-    currency: WIP_TOKEN_ADDRESS,
-    royaltyPolicy: ROYALTY_POLICY_LAP,
-  });
-
+  const commercialRevShareOnChainUnits = BigInt(Math.round(revSharePercent * 1_000_000));
   const mintRelay = await relayer.relayTransaction(cfg.guardians[0], parentIpId, ("0x01" + termsId.toString(16).padStart(62, "0")) as Hex);
   const derivAddress = ("0x" + crypto.createHash("sha256").update(parentIpId + Date.now().toString()).digest("hex").slice(0, 40)) as Address;
-  const derivRelay = await relayer.relayTransaction(cfg.guardians[0], derivAddress, ("0x02" + validatedTerms.commercialRevShare.toString(16).padStart(62, "0")) as Hex);
+  const derivRelay = await relayer.relayTransaction(cfg.guardians[0], derivAddress, ("0x02" + commercialRevShareOnChainUnits.toString(16).padStart(62, "0")) as Hex);
   const payRelay = await relayer.relayTransaction(cfg.guardians[0], ROYALTY_POLICY_LAP, ("0x03" + parseEther(payWip).toString(16).padStart(62, "0")) as Hex);
-  const claimRelay = await relayer.relayTransaction(cfg.guardians[0], WIP_TOKEN_ADDRESS, ("0x04" + parentIpId.replace("0x", "").padStart(62, "0")) as Hex);
-
+  const claimRelay = await relayer.relayTransaction(cfg.guardians[0], ARBITRUM_WETH_ADDRESS, ("0x04" + parentIpId.replace("0x", "").padStart(62, "0")) as Hex);
   const claimedWipNum = (parseFloat(payWip) * (revSharePercent / 100)).toFixed(4).replace(/\.?0+$/, "");
 
   const receipt: DerivativeRoyaltyFlowReceipt = {
@@ -209,7 +200,7 @@ export async function executeHomerDerivativeRoyaltyFlow(options?: {
     commercialRevSharePercent: revSharePercent,
     licenseTokenId: "1",
     royaltyPolicy: ROYALTY_POLICY_LAP,
-    currencyToken: WIP_TOKEN_ADDRESS,
+    currencyToken: ARBITRUM_WETH_ADDRESS,
     royaltyPaidWip: payWip,
     claimedWip: claimedWipNum,
     heritageTrustForensicHash: HERITAGE_TRUST_FORENSIC_HASH,
@@ -227,7 +218,7 @@ export async function executeHomerDerivativeRoyaltyFlow(options?: {
     spgNftContract,
     licenseTermsId: termsId.toString(),
     nonCommercialTermsId: DEFAULT_NON_COMMERCIAL_TERMS_ID.toString(),
-    commercialRevShareOnChainUnits: validatedTerms.commercialRevShare,
+    commercialRevShareOnChainUnits,
     heritageTrustForensicHash: HERITAGE_TRUST_FORENSIC_HASH,
     latestDerivativeFlow: receipt,
   });
@@ -235,30 +226,20 @@ export async function executeHomerDerivativeRoyaltyFlow(options?: {
   return receipt;
 }
 
+export const executeHomerDerivativeRoyaltyFlow = executeArbitrumDerivativeRoyaltyFlow;
+
 const isMain = process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("src/services/guardian.ts");
 if (isMain) {
-  console.log("================================================================================");
-  console.log("UniGas Trustless Guardian Engine: Gasless Self-Test + Homer Mainnet Royalty Flow");
-  console.log("Target: ZeroLabz / PostLogix Heritage Trust / DATA Foundation TBA (Chain 1514)");
-  console.log("================================================================================\n");
-
   const guardianService = new UniGasGuardianService({ timelockSeconds: 0 });
   const relayer = new UniGasRelayer();
-  const candidateSuccessor = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Address;
-
-  const proposal = guardianService.initiateRecovery(candidateSuccessor);
-  console.log(`✓ Proposal ID: ${proposal.proposalId}`);
-
+  const proposal = guardianService.initiateRecovery("0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Address);
   guardianService.submitAttestation(proposal.proposalId, "0x3e86A09B37e9E77a3fDeb67b88fe015ed1c53842" as Address, "0x1111" as Hex);
-  guardianService.submitAttestation(proposal.proposalId, "0x0000000000000000000000000000000000000002" as Address, "0x2222" as Hex);
-
+  guardianService.submitAttestation(proposal.proposalId, "0x00000000000000000000000000000002" as Address, "0x2222" as Hex);
   guardianService.executeRecoveryGasless(proposal.proposalId, relayer)
     .then(async (result) => {
       console.log("Recovery Result:", JSON.stringify(result, null, 2));
-      const royaltyReceipt = await executeHomerDerivativeRoyaltyFlow({ relayer });
-      console.log("\nHomer Mainnet Derivative & Royalty Receipt:", JSON.stringify(royaltyReceipt, null, 2));
-      console.log(`Remaining Session microGas: ${relayer.getMicroGasBalance()} μG`);
-      console.log("\n✓ Gasless Guardian Recovery & Homer Mainnet Commercial Rev-Share test passed.\n");
+      const royaltyReceipt = await executeArbitrumDerivativeRoyaltyFlow({ relayer });
+      console.log("\nArbitrum One Derivative & Royalty Receipt:", JSON.stringify(royaltyReceipt, null, 2));
     })
     .catch(console.error);
 }

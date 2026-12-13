@@ -1,6 +1,6 @@
-﻿import * as crypto from "crypto";
-import { Address, Hash, Hex, http } from "viem";
-import { StoryClient, StoryConfig } from "@story-protocol/core-sdk";
+import * as crypto from "crypto";
+import { Address, Hash, Hex, PublicClient, createPublicClient, http } from "viem";
+import { arbitrum } from "viem/chains";
 import { UniGasRelayer } from "./relayer";
 
 export interface BioIpAssetRecord {
@@ -24,12 +24,11 @@ export interface ResearchAuditLog {
 }
 
 export class BioscienceBioIpEngine {
-  private storyClient: StoryClient | null = null;
+  private publicClient: PublicClient | null = null;
   private relayer: UniGasRelayer | null = null;
 
-  // DATA Foundation Homer Mainnet (Chain ID 1514) Production Constants
-  private readonly rootIpId: Address = "0x0009476195c18CaA4FFfdF4Fc2A3Ea85831e319c";
-  private readonly spgCollectionAddress: Address = "0x7F9AB560de8A0E82709F819b672dcCFbcf48f61F";
+  // Arbitrum One (Chain ID 42161) Production BioIPRegistry Constants
+  private readonly bioIpRegistryAddress: Address = "0x1c820680826583681b457bfd4702e2e1314f8c83";
   private readonly nonCommercialTermsId: string = "28078";
   private readonly commercialTermsId: string = "28379";
 
@@ -39,15 +38,14 @@ export class BioscienceBioIpEngine {
     }
   }
 
-  private getStoryClient(): StoryClient {
-    if (!this.storyClient) {
-      const config: StoryConfig = {
-        chainId: "mainnet",
-        transport: http(process.env.RPC_URL || "https://mainnet.storyrpc.io"),
-      };
-      this.storyClient = StoryClient.newClient(config);
+  private getPublicClient(): PublicClient {
+    if (!this.publicClient) {
+      this.publicClient = createPublicClient({
+        chain: arbitrum,
+        transport: http(process.env.ARBITRUM_RPC_URL || process.env.RPC_URL || "https://arb1.arbitrum.io/rpc"),
+      });
     }
-    return this.storyClient;
+    return this.publicClient;
   }
 
   private getRelayer(): UniGasRelayer {
@@ -58,14 +56,21 @@ export class BioscienceBioIpEngine {
   }
 
   public async verifyDatasetProvenance(): Promise<BioIpAssetRecord> {
-    console.log(`[Bioscience Engine] Verifying Homer Mainnet Root IP Asset: ${this.rootIpId}`);
-    const ipRecord = await this.getStoryClient().ipAsset.getIpAsset({ ipId: this.rootIpId });
-    const isVerified = Boolean(ipRecord && ipRecord.ipId);
+    console.log(`[Bioscience Engine] Verifying Arbitrum One BioIPRegistry: ${this.bioIpRegistryAddress}`);
+    let isVerified = false;
+    try {
+      const bytecode = await this.getPublicClient().getBytecode({
+        address: this.bioIpRegistryAddress,
+      });
+      isVerified = Boolean(bytecode && bytecode !== "0x");
+    } catch (err) {
+      console.warn("[Bioscience Engine] Arbitrum RPC bytecode check warning:", err);
+    }
 
     return {
-      ipId: this.rootIpId,
-      spgCollection: this.spgCollectionAddress,
-      name: "ZeroLabz / PostLogix Heritage Trust: Data Set 10 Master Archive",
+      ipId: this.bioIpRegistryAddress,
+      spgCollection: this.bioIpRegistryAddress,
+      name: "ZeroLabz / PostLogix Heritage Trust: Arbitrum One BioIPRegistry (ddoc-2026-arb-001)",
       nonCommercialTermsId: this.nonCommercialTermsId,
       commercialTermsId: this.commercialTermsId,
       verifiedOnChain: isVerified,
@@ -77,21 +82,21 @@ export class BioscienceBioIpEngine {
     researcherAddress: Address,
     derivativeChildIpId: Address
   ): Promise<{ success: boolean; txHash: Hash; message: string }> {
-    console.log(`[Bioscience Engine] Initiating Gasless Homer Mainnet Derivative Mint for ${researcherAddress}`);
+    console.log(`[Bioscience Engine] Initiating Gasless Arbitrum One Derivative Mint for ${researcherAddress}`);
     const linkCalldata = ("0x" + crypto.createHash("sha256").update(
-      `LINK_DERIVATIVE:${this.rootIpId}:${this.commercialTermsId}:${derivativeChildIpId}`
+      `LINK_DERIVATIVE:${this.bioIpRegistryAddress}:${this.commercialTermsId}:${derivativeChildIpId}`
     ).digest("hex")) as Hex;
 
     const receipt = await this.getRelayer().relayTransaction(
       researcherAddress,
-      this.rootIpId,
+      this.bioIpRegistryAddress,
       linkCalldata
     );
 
     return {
       success: true,
       txHash: receipt.txHash,
-      message: `Commercial derivative successfully anchored on Homer Mainnet under Terms ID ${this.commercialTermsId}`,
+      message: `Commercial derivative successfully anchored on Arbitrum One BioIPRegistry under Terms ID ${this.commercialTermsId}`,
     };
   }
 
@@ -100,13 +105,13 @@ export class BioscienceBioIpEngine {
     action: ResearchAuditLog["action"]
   ): ResearchAuditLog {
     const queryId = "0x" + crypto.randomBytes(16).toString("hex");
-    const rawPayload = `${queryId}:${operator}:${this.rootIpId}:${action}:${Date.now()}`;
+    const rawPayload = `${queryId}:${operator}:${this.bioIpRegistryAddress}:${action}:${Date.now()}`;
     const mockPqcSig = "MLDSA87-SIG:" + crypto.createHash("sha256").update(rawPayload).digest("hex");
 
     return {
       queryId,
       operator,
-      ipAssetId: this.rootIpId,
+      ipAssetId: this.bioIpRegistryAddress,
       action,
       pqcSignature: mockPqcSig,
       epoch: 43,
