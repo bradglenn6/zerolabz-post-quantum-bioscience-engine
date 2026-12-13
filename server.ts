@@ -383,39 +383,33 @@ Respond ONLY with valid JSON. Do not wrap in markdown quotes if possible, or use
   });
 });
 
-// NEW ENDPOINT: The Automated Minting Endpoint
+// Arbitrum One BioIPRegistry Gasless Attestation Endpoint
 app.post("/api/attest-data", async (req: Request, res: Response) => {
   try {
     const relayer = new UniGasRelayer();
-    const client = relayer.getStoryClient();
-    
-    const { datasetName } = req.body;
-    const uniqueString = `${datasetName}-${Date.now()}`;
+    const bioIpRegistry = (process.env.BIOIP_REGISTRY_ADDRESS || "0x1c820680826583681b457bfd4702e2e1314f8c83") as `0x${string}`;
+
+    const { datasetName, metadataUri, operatorAddress } = req.body || {};
+    const uniqueString = `${datasetName || "ddoc-2026-arb-dataset"}-${Date.now()}`;
     const validEVMHash = keccak256(toBytes(uniqueString));
-    const compliantURI = `ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG`; 
+    const compliantURI = metadataUri || "ipfs://bafkreia3x7yqpvb4g5h7l6w67yfx2vh3w2q5zflv4mvy7m6b3g5e7e4r4a";
+    const operator = (operatorAddress || "0x3e86A09B37e9E77a3fDeb67b88fe015ed1c53842") as `0x${string}`;
 
-    const mintResponse = await client.ipAsset.registerIpAsset({
-      nft: {
-        type: "mint",
-        spgNftContract: process.env.SPG_NFT_CONTRACT as `0x${string}`,
-      },
-      ipMetadata: {
-        ipMetadataURI: compliantURI,
-        ipMetadataHash: validEVMHash,
-        nftMetadataURI: compliantURI,
-        nftMetadataHash: validEVMHash,
-      },
+    const receipt = await relayer.relayTransaction(operator, bioIpRegistry, validEVMHash);
+
+    res.status(200).json({
+      success: true,
+      network: "Arbitrum One",
+      chainId: 42161,
+      registryAddress: bioIpRegistry,
+      ipId: bioIpRegistry,
+      metadataUri: compliantURI,
+      metadataHash: validEVMHash,
+      txHash: receipt.txHash,
+      userOpHash: receipt.userOpHash,
     });
-
-    const registeredTerms = await client.license.registerNonComSocialRemixingPIL();
-    await client.license.attachLicenseTerms({
-      ipId: mintResponse.ipId as `0x${string}`,
-      licenseTermsId: registeredTerms.licenseTermsId!,
-    });
-
-    res.status(200).json({ success: true, ipId: mintResponse.ipId, txHash: mintResponse.txHash });
   } catch (error) {
-    console.error("❌ Relayer Execution Failed:", error);
+    console.error("Relayer Execution Failed:", error);
     res.status(500).json({ success: false, error: String(error) });
   }
 });

@@ -226,7 +226,6 @@ export async function executeArbitrumDerivativeRoyaltyFlow(options?: {
   return receipt;
 }
 
-export const executeHomerDerivativeRoyaltyFlow = executeArbitrumDerivativeRoyaltyFlow;
 
 const isMain = process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("src/services/guardian.ts");
 if (isMain) {
